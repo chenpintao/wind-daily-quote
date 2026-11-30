@@ -66,6 +66,13 @@ def main():
             check(True, "损坏文档抛出 ParseError")
 
         check(config.HISTORY_LIMIT == 20, "历史记录上限为 20")
+
+        check(config.in_time_window("09:00", "18:00", "12:00"), "时段内判定")
+        check(not config.in_time_window("09:00", "18:00", "20:00"), "时段外判定")
+        check(config.in_time_window("23:00", "08:00", "23:30"), "跨天时段内判定")
+        check(config.in_time_window("23:00", "08:00", "07:30"), "跨天时段次日判定")
+        check(not config.in_time_window("23:00", "08:00", "12:00"), "跨天时段外判定")
+        check(config.in_time_window("08:00", "08:00", "15:00"), "起止相同视为全天")
         print("全部自测通过。")
     finally:
         shutil.rmtree(folder, ignore_errors=True)

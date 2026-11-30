@@ -10,7 +10,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PyQt5.QtCore import (
     QObject,
-    QTime,
     QTimer,
     Qt,
     pyqtSignal,
@@ -258,20 +257,14 @@ class AppController(QObject):
         self.widget.set_scene_hidden(hidden)
 
     def _poll_dnd(self):
+        """时段内显示，时段外隐藏。"""
         if not self.cfg.get("dnd_enabled", False):
             self.widget.set_dnd_hidden(False)
             return
-        try:
-            start = QTime.fromString(self.cfg.get("dnd_start", "23:00"), "HH:mm")
-            end = QTime.fromString(self.cfg.get("dnd_end", "08:00"), "HH:mm")
-            now = QTime.currentTime()
-            if start <= end:
-                hidden = start <= now <= end
-            else:
-                hidden = now >= start or now <= end
-        except Exception:
-            hidden = False
-        self.widget.set_dnd_hidden(hidden)
+        in_window = config.in_time_window(
+            self.cfg.get("dnd_start", "23:00"), self.cfg.get("dnd_end", "08:00")
+        )
+        self.widget.set_dnd_hidden(not in_window)
 
     # ------------------------------------------------------------------ 设置
     def open_settings(self):

@@ -7,6 +7,7 @@
 from __future__ import unicode_literals
 
 import copy
+import datetime
 import json
 import os
 
@@ -38,9 +39,9 @@ DEFAULTS = {
     # 智能隐藏
     "hide_on_fullscreen": True,
     "edge_hide": False,
-    "dnd_enabled": False,
-    "dnd_start": "23:00",
-    "dnd_end": "08:00",
+    "dnd_enabled": True,
+    "dnd_start": "07:00",
+    "dnd_end": "07:30",
     "show": True,
     "geometry": {"screen": "", "x": 0, "y": 0},
 }
@@ -102,3 +103,28 @@ def save_history(items):
             json.dump(list(items)[-HISTORY_LIMIT:], fh, ensure_ascii=False, indent=2)
     except Exception:
         pass
+
+
+def in_time_window(start, end, now=None):
+    """判断当前时间是否位于 [start, end] 显示时段内（支持跨天）。
+
+    start/end 为 "HH:mm" 字符串；两者相同时视为全天显示。
+    """
+    try:
+        start_time = datetime.datetime.strptime(start, "%H:%M").time()
+        end_time = datetime.datetime.strptime(end, "%H:%M").time()
+    except (TypeError, ValueError):
+        return True
+    if now is None:
+        now = datetime.datetime.now().time()
+    elif isinstance(now, str):
+        try:
+            now = datetime.datetime.strptime(now, "%H:%M").time()
+        except (TypeError, ValueError):
+            return True
+
+    if start_time == end_time:
+        return True
+    if start_time < end_time:
+        return start_time <= now <= end_time
+    return now >= start_time or now <= end_time

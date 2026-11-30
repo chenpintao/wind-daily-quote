@@ -231,7 +231,7 @@ class SettingsDialog(QDialog):
         hide_layout.addWidget(self.edge_check)
 
         dnd_row = QHBoxLayout()
-        self.dnd_check = QCheckBox("免打扰时段")
+        self.dnd_check = QCheckBox("仅在此时段显示（其余时间隐藏）")
         self.dnd_check.setChecked(bool(self.values.get("dnd_enabled", False)))
         self.dnd_check.stateChanged.connect(lambda: self._set("dnd_enabled", self.dnd_check.isChecked()))
         self.dnd_start = QTimeEdit()
@@ -247,6 +247,7 @@ class SettingsDialog(QDialog):
         dnd_row.addWidget(QLabel("至"))
         dnd_row.addWidget(self.dnd_end)
         hide_layout.addLayout(dnd_row)
+        hide_layout.addWidget(QLabel("提示：支持跨天时段（如 23:00 - 08:00），起止时间相同表示全天显示。"))
         layout.addWidget(hide_group)
 
         other_group = QGroupBox("其他")
