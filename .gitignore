@@ -6,6 +6,7 @@ venv/
 build/
 dist/
 *.spec
+*.pkg
 *.log
 .DS_Store
 Thumbs.db

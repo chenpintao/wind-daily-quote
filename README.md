@@ -48,6 +48,19 @@ run.bat
 
 删除这两个文件即可恢复默认设置与历史。
 
+## 打包为 EXE
+
+```bat
+py -m pip install pyinstaller==5.13.2
+build.bat
+```
+
+输出为单文件 `dist\WindDailyQuote.exe`（约 43 MB，内含 Python 与 Qt 运行时，目标机无需安装 Python）。双击即可运行，开机自启会自动指向该 exe。也可手动执行：
+
+```bat
+py -m PyInstaller --noconfirm --clean --onefile --windowed --icon icon.ico --name WindDailyQuote --hidden-import docx --hidden-import win32com.client --hidden-import pythoncom --hidden-import lxml.etree main.py
+```
+
 ## 自测
 
 ```bat
@@ -70,4 +83,6 @@ platform_utils.py    开机自启、前台窗口检测、亚克力背景
 selftest.py          解析逻辑自测
 gui_smoke.py         GUI 冒烟测试
 run.bat              启动脚本
+build.bat            PyInstaller 打包脚本
+icon.ico             应用图标
 ```
