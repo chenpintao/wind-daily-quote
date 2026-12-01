@@ -151,7 +151,7 @@ class SettingsDialog(QDialog):
         self.width_spin.setRange(360, 1600)
         self.width_spin.setValue(int(self.values.get("window_width", 720)))
         self.width_spin.valueChanged.connect(lambda v: self._set("window_width", v))
-        style_form.addRow("窗口宽度:", self.width_spin)
+        style_form.addRow("默认宽度（可拖边框调整）:", self.width_spin)
 
         self.bg_color_button = QPushButton()
         self.bg_color_button.clicked.connect(lambda: self._choose_color("background_color", self.bg_color_button))

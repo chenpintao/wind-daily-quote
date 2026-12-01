@@ -43,7 +43,7 @@ DEFAULTS = {
     "dnd_start": "07:00",
     "dnd_end": "07:30",
     "show": True,
-    "geometry": {"screen": "", "x": 0, "y": 0},
+    "geometry": {"screen": "", "x": 0, "y": 0, "width": 0, "height": 0},
 }
 
 

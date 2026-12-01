@@ -32,6 +32,11 @@ class FloatingQuote(QWidget):
         self._passthrough = False
         self._dragging = False
         self._drag_offset = QPoint()
+        self._resizing = False
+        self._resize_edges = set()
+        self._resize_origin = QRect()
+        self._resize_start = QPoint()
+        self._config_width = None
         self._edge_hidden = False
         self._edge_animating = False
         self._normal_pos = None
@@ -45,7 +50,8 @@ class FloatingQuote(QWidget):
         self.setMouseTracking(True)
 
         self.label = QLabel("", self)
-        self.label.setWordWrap(True)
+        # 折行由 _fit_text 按显示框尺寸控制，避免 QLabel 二次折行导致行数失控。
+        self.label.setWordWrap(False)
         self.label.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
         self.label.setTextInteractionFlags(Qt.NoTextInteraction)
 
@@ -81,11 +87,19 @@ class FloatingQuote(QWidget):
         self.setFont(font)
         self.label.setFont(font)
 
-        line_height = QFontMetrics(font).height()
+        line_height = QFontMetrics(font).lineSpacing()
+        min_height = line_height + 22
+        self.setMinimumSize(240, min_height)
+
+        # 宽度设置只在显式修改时生效，拖动调整后的尺寸不会被配置刷新覆盖。
         width = max(360, int(self.cfg.get("window_width", 720)))
-        height = line_height * 2 + 22
-        if self.width() != width or self.height() != height:
-            self.resize(width, height)
+        if self._config_width is None:
+            self.resize(width, line_height * 2 + 22)
+        elif width != self._config_width:
+            self.resize(width, max(self.height(), min_height))
+        self._config_width = width
+        if self.height() < min_height:
+            self.resize(self.width(), min_height)
 
         color = QColor(self.cfg.get("text_color", "#FFFFFF"))
         color.setAlphaF(max(0.0, min(1.0, float(self.cfg.get("text_opacity", 1.0)))))
@@ -101,9 +115,12 @@ class FloatingQuote(QWidget):
         self.update()
         self.set_quote(self._text)
 
-    def _elide_two_lines(self, text, width):
-        """按字宽折行，最多两行，超长部分以省略号结尾（兼容中英文）。"""
+    def _fit_text(self, text, width, height):
+        """按显示框大小折行；行数不限，仅当内容超出可视区域才加省略号。"""
         metrics = QFontMetrics(self.font())
+        line_height = max(1, metrics.lineSpacing())
+        max_lines = max(1, height // line_height)
+
         lines = []
         current = ""
         for char in text:
@@ -121,19 +138,28 @@ class FloatingQuote(QWidget):
         if current:
             lines.append(current)
 
-        if len(lines) > 2:
-            second = lines[1].rstrip()
-            while second and metrics.width(second + "…") > width:
-                second = second[:-1]
-            lines = lines[:2]
-            lines[1] = second + "…"
-        return "\n".join(lines[:2])
+        if len(lines) > max_lines:
+            lines = lines[:max_lines]
+            last = lines[-1].rstrip()
+            while last and metrics.width(last + "…") > width:
+                last = last[:-1]
+            lines[-1] = (last + "…") if last else "…"
+        return "\n".join(lines)
+
+    def _relayout_text(self):
+        line_height = max(1, QFontMetrics(self.font()).lineSpacing())
+        width = max(50, self.width() - 36)
+        height = max(line_height, self.height() - 20)
+        self.label.setText(self._fit_text(self._text.replace("\n", " "), width, height))
 
     def set_quote(self, text):
         self._text = text or ""
-        available = max(50, self.width() - 40)
-        self.label.setText(self._elide_two_lines(self._text.replace("\n", " "), available))
+        self._relayout_text()
         self.setToolTip(self._text)
+
+    def resizeEvent(self, event):
+        super(FloatingQuote, self).resizeEvent(event)
+        self._relayout_text()
 
     def paintEvent(self, _event):
         painter = QPainter(self)
@@ -211,6 +237,36 @@ class FloatingQuote(QWidget):
         self.setAttribute(Qt.WA_TransparentForMouseEvents, bool(enabled))
         self._passthrough = bool(enabled)
 
+    # ------------------------------------------------------------ 尺寸拖动
+    def _hit_edges(self, pos):
+        """判断鼠标是否位于窗口边缘/角落，用于拖动调整显示框大小。"""
+        margin = 8
+        rect = self.rect()
+        edges = set()
+        if pos.x() <= margin:
+            edges.add("left")
+        elif pos.x() >= rect.width() - margin:
+            edges.add("right")
+        if pos.y() <= margin:
+            edges.add("top")
+        elif pos.y() >= rect.height() - margin:
+            edges.add("bottom")
+        return edges
+
+    def _update_resize_cursor(self, pos):
+        edges = self._hit_edges(pos)
+        horizontal = "left" in edges or "right" in edges
+        vertical = "top" in edges or "bottom" in edges
+        if horizontal and vertical:
+            shape = Qt.SizeFDiagCursor if ("left" in edges) == ("top" in edges) else Qt.SizeBDiagCursor
+        elif horizontal:
+            shape = Qt.SizeHorCursor
+        elif vertical:
+            shape = Qt.SizeVertCursor
+        else:
+            shape = Qt.ArrowCursor
+        self.setCursor(QCursor(shape))
+
     def _poll_pointer(self):
         if not self.isVisible():
             return
@@ -226,6 +282,7 @@ class FloatingQuote(QWidget):
 
         want_mouse = (
             self._dragging
+            or self._resizing
             or self._edge_hidden
             or inside
             or near_strip
@@ -233,7 +290,7 @@ class FloatingQuote(QWidget):
         )
         self._set_passthrough(not want_mouse)
 
-        if self._edge_animating:
+        if self._edge_animating or self._resizing:
             return
         if self._edge_hidden:
             if near_strip:
@@ -243,24 +300,50 @@ class FloatingQuote(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self._dragging = True
-            self._drag_offset = event.globalPos() - self.frameGeometry().topLeft()
             self._set_passthrough(False)
+            edges = self._hit_edges(event.pos())
+            if edges:
+                self._resizing = True
+                self._resize_edges = edges
+                self._resize_origin = self.geometry()
+                self._resize_start = event.globalPos()
+            else:
+                self._dragging = True
+                self._drag_offset = event.globalPos() - self.frameGeometry().topLeft()
             event.accept()
         else:
             super(FloatingQuote, self).mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self._resizing:
+            delta = event.globalPos() - self._resize_start
+            rect = QRect(self._resize_origin)
+            min_w = self.minimumWidth()
+            min_h = self.minimumHeight()
+            if "right" in self._resize_edges:
+                rect.setRight(max(rect.left() + min_w, rect.right() + delta.x()))
+            if "bottom" in self._resize_edges:
+                rect.setBottom(max(rect.top() + min_h, rect.bottom() + delta.y()))
+            if "left" in self._resize_edges:
+                rect.setLeft(min(rect.right() - min_w, rect.left() + delta.x()))
+            if "top" in self._resize_edges:
+                rect.setTop(min(rect.bottom() - min_h, rect.top() + delta.y()))
+            self.setGeometry(rect)
+            event.accept()
+            return
         if self._dragging:
             new_pos = event.globalPos() - self._drag_offset
             self.move(new_pos)
             event.accept()
-        else:
-            super(FloatingQuote, self).mouseMoveEvent(event)
+            return
+        self._update_resize_cursor(event.pos())
+        super(FloatingQuote, self).mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event):
-        if self._dragging and event.button() == Qt.LeftButton:
+        if event.button() == Qt.LeftButton and (self._dragging or self._resizing):
             self._dragging = False
+            self._resizing = False
+            self._resize_edges = set()
             self._normal_pos = self.pos()
             self.geometryChanged.emit(self.current_geometry())
             event.accept()
@@ -271,7 +354,7 @@ class FloatingQuote(QWidget):
         self._set_passthrough(False)
 
     def leaveEvent(self, _event):
-        if not self._dragging and self.cfg.get("click_through", True) and not self._edge_hidden:
+        if not self._dragging and not self._resizing and self.cfg.get("click_through", True) and not self._edge_hidden:
             self._set_passthrough(True)
 
     # ---------------------------------------------------------------- 贴边隐藏
@@ -321,6 +404,8 @@ class FloatingQuote(QWidget):
             "screen": screen.name(),
             "x": int(pos.x() - area.left()),
             "y": int(pos.y() - area.top()),
+            "width": int(self.width()),
+            "height": int(self.height()),
         }
 
     def restore_geometry(self, cfg):
@@ -337,6 +422,13 @@ class FloatingQuote(QWidget):
             return
 
         area = screen.geometry()
+        width = int(geo.get("width") or 0)
+        height = int(geo.get("height") or 0)
+        if width > 0 or height > 0:
+            self.resize(
+                width if width >= self.minimumWidth() else self.width(),
+                height if height >= self.minimumHeight() else self.height(),
+            )
         x = area.left() + int(geo.get("x", 0))
         y = area.top() + int(geo.get("y", 0))
         valid = (
