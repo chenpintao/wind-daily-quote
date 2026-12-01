@@ -6,6 +6,8 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt5.QtCore import QEvent, QPoint, Qt  # noqa: E402
+from PyQt5.QtGui import QMouseEvent  # noqa: E402
 from PyQt5.QtWidgets import QApplication  # noqa: E402
 
 import config  # noqa: E402
@@ -23,6 +25,19 @@ def main():
     app.processEvents()
     widget.resize(420, 160)
     print("AFTER_RESIZE:", repr(widget.label.text()))
+    right, bottom = widget.width() - 1, widget.height() - 1
+    mid_x, mid_y = right // 2, bottom // 2
+    cursor_cases = (
+        (0, mid_y, Qt.SizeHorCursor), (right, mid_y, Qt.SizeHorCursor),
+        (mid_x, 0, Qt.SizeVerCursor), (mid_x, bottom, Qt.SizeVerCursor),
+        (0, 0, Qt.SizeFDiagCursor), (right, bottom, Qt.SizeFDiagCursor),
+        (right, 0, Qt.SizeBDiagCursor), (0, bottom, Qt.SizeBDiagCursor),
+        (mid_x, mid_y, Qt.ArrowCursor),
+    )
+    for x, y, expected in cursor_cases:
+        event = QMouseEvent(QEvent.MouseMove, QPoint(x, y), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+        QApplication.sendEvent(widget, event)
+        assert widget.cursor().shape() == expected, (x, y, widget.cursor().shape(), expected)
     widget.restore_geometry({"geometry": {}})
     print("GEOMETRY:", widget.current_geometry())
     widget.apply_config(cfg)

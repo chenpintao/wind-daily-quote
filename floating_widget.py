@@ -262,7 +262,7 @@ class FloatingQuote(QWidget):
         elif horizontal:
             shape = Qt.SizeHorCursor
         elif vertical:
-            shape = Qt.SizeVertCursor
+            shape = Qt.SizeVerCursor
         else:
             shape = Qt.ArrowCursor
         self.setCursor(QCursor(shape))
